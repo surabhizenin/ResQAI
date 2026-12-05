@@ -1,0 +1,12 @@
+# Core (required)
+Flask>=3.0,<4
+requests>=2.31
+python-dotenv>=1.0
+Pillow>=10.0          # reads photo geotags (EXIF GPS)
+
+# iPhone HEIC photos (optional)
+pillow-heif>=0.16
+
+# Speech-to-text (optional, needed for voice/audio input)
+# First run downloads the Whisper model (~460 MB for "small").
+faster-whisper>=1.0

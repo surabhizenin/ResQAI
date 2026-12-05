@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ResQAI · Emergency call assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+Kannada&family=Noto+Sans+Tamil&family=Noto+Sans+Telugu&family=Noto+Sans+Devanagari&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="demo-banner" id="demoBanner">
+    Simulation only. ResQAI is a prototype: it is not connected to any emergency service and places no calls. In a real emergency, call 112.
+  </div>
+
+  <header class="strip" id="strip">
+    <a class="brand" href="#home" data-nav="home" aria-label="ResQAI home">
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><path d="M16 3 29 27H3Z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M16 12v7M16 22.5v.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+      <span>ResQAI</span>
+    </a>
+    <div class="strip-incident" id="stripIncident" hidden>
+      <div class="strip-field"><span class="k">Incident</span><span class="v num" id="sId">–</span></div>
+      <div class="strip-field"><span class="k">Type</span><span class="v" id="sType">Unknown</span></div>
+      <div class="strip-field"><span class="k">Status</span><span class="v" id="sStatus">Open</span></div>
+      <div class="strip-field"><span class="k">Indicator</span><span class="prio" id="sPrio" data-level="Unassessed">Unassessed</span></div>
+      <div class="strip-timer"><span class="k">Call time</span><span class="timer num" id="sTimer">00:00</span></div>
+    </div>
+    <div class="strip-sys" id="stripSys"></div>
+  </header>
+
+  <div class="shell">
+    <nav class="rail" aria-label="Screens">
+      <a href="#home" data-nav="home" class="active">Home</a>
+      <a href="#input" data-nav="input" data-needs-incident>Caller input</a>
+      <a href="#analysis" data-nav="analysis" data-needs-incident>AI analysis</a>
+      <a href="#location" data-nav="location" data-needs-incident>Location</a>
+      <a href="#dashboard" data-nav="dashboard" data-needs-incident>Operator dashboard</a>
+    </nav>
+
+    <main>
+      <!-- SCREEN 1: HOME -->
+      <section class="screen" id="screen-home">
+        <div class="home-hero">
+          <h1>Turn a panicked call into a clear incident report.</h1>
+          <p>ResQAI follows callers in Kannada, Hindi, Tamil, Telugu, English or a mix, pulls out what they actually said, flags what is missing or contradictory, and suggests the next question. You make every decision.</p>
+          <div class="hero-actions">
+            <button class="btn btn-primary" id="btnNewIncident">Start new incident</button>
+            <label class="inline-select">Caller language
+              <select id="newLang">
+                <option value="">Detect automatically</option>
+                <option value="en">English</option><option value="kn">Kannada</option>
+                <option value="hi">Hindi</option><option value="ta">Tamil</option><option value="te">Telugu</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="home-grid">
+          <section class="panel">
+            <h2>Demonstration calls</h2>
+            <p class="hint">Each plays a simulated caller through the full pipeline and opens the result.</p>
+            <ul class="scenario-list" id="scenarioList"></ul>
+          </section>
+          <section class="panel">
+            <h2>Previous simulated incidents</h2>
+            <ul class="incident-list" id="incidentList"><li class="empty">No incidents yet. Start one or play a demonstration call.</li></ul>
+          </section>
+          <section class="panel">
+            <h2>System status</h2>
+            <dl class="status-list" id="statusList"></dl>
+          </section>
+        </div>
+      </section>
+
+      <!-- SCREEN 2: INPUT -->
+      <section class="screen" id="screen-input" hidden>
+        <div class="screen-head">
+          <h1>Caller input</h1>
+          <p>Type what the caller says, record it, or upload a recording. Each statement is analysed against everything said so far.</p>
+        </div>
+        <div class="input-grid">
+          <section class="panel">
+            <h2>Caller statement</h2>
+            <div class="tabs" role="tablist">
+              <button role="tab" class="tab active" data-tab="text" aria-selected="true">Type</button>
+              <button role="tab" class="tab" data-tab="voice" aria-selected="false">Record</button>
+              <button role="tab" class="tab" data-tab="upload" aria-selected="false">Upload audio</button>
+            </div>
+            <div class="tabpane" data-pane="text">
+              <textarea id="stmtText" rows="5" placeholder="e.g. Sir accident agide near the petrol bunk. One person is bleeding."></textarea>
+            </div>
+            <div class="tabpane" data-pane="voice" hidden>
+              <div class="recorder">
+                <button class="rec-btn" id="btnRecord" aria-pressed="false"><span class="dot"></span><span id="recLabel">Start recording</span></button>
+                <span class="num" id="recTime">0:00</span>
+              </div>
+              <p class="hint">The browser asks for microphone permission. The recording is transcribed with Whisper and placed in the text box for you to check before analysis.</p>
+            </div>
+            <div class="tabpane" data-pane="upload" hidden>
+              <div class="row">
+                <input type="file" id="audioFile" accept="audio/*">
+                <button class="btn" id="btnUpload">Transcribe file</button>
+              </div>
+            </div>
+            <div class="row">
+              <label class="inline-select">Language
+                <select id="stmtLang">
+                  <option value="">Detect automatically</option>
+                  <option value="en">English</option><option value="kn">Kannada</option>
+                  <option value="hi">Hindi</option><option value="ta">Tamil</option><option value="te">Telugu</option>
+                </select>
+              </label>
+              <button class="btn btn-primary" id="btnAnalyze">Analyse statement</button>
+            </div>
+            <p class="form-msg" id="inputMsg" role="status"></p>
+            <div class="quick">
+              <p class="hint">Phrases from the test calls</p>
+              <div class="chips" id="quickPhrases"></div>
+            </div>
+          </section>
+
+          <section class="panel live">
+            <h2>Live transcript</h2>
+            <ol class="transcript" id="liveTranscript"><li class="empty">The conversation will appear here.</li></ol>
+            <div id="suggestMini"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- SCREEN 3: ANALYSIS -->
+      <section class="screen" id="screen-analysis" hidden>
+        <div class="screen-head">
+          <h1>AI analysis</h1>
+          <p>Everything here is an AI suggestion until you confirm it on the operator dashboard.</p>
+        </div>
+        <div class="analysis-grid">
+          <div class="col">
+            <section class="panel">
+              <h2>Suggested next question</h2>
+              <div id="questionBox"></div>
+            </section>
+            <section class="panel">
+              <h2>Contradictions</h2>
+              <div id="contraList"></div>
+            </section>
+            <section class="panel">
+              <h2>Missing information</h2>
+              <ol class="missing" id="missingList"></ol>
+            </section>
+          </div>
+          <div class="col">
+            <section class="panel">
+              <h2>What the caller said</h2>
+              <div id="understandingList"></div>
+            </section>
+            <section class="panel">
+              <h2>Extracted information</h2>
+              <p class="hint">Each value shows the caller's words that support it. Confidence is the model's judgement, not measured accuracy.</p>
+              <div class="evidence-table" id="extractList"></div>
+            </section>
+            <section class="panel">
+              <h2>Pipeline</h2>
+              <p class="hint">The engine that produced each stage for the latest statement.</p>
+              <ul class="pipeline" id="pipelineLog"></ul>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 4: LOCATION -->
+      <section class="screen" id="screen-location" hidden>
+        <div class="screen-head">
+          <h1>Location</h1>
+          <p>Use GPS when the caller allows it, or read the location tag from a photo they send. Otherwise search for the landmarks they mention, or drop a pin. A landmark match stays a candidate until you confirm it with the caller.</p>
+        </div>
+        <div class="location-grid">
+          <div class="map-wrap">
+            <div id="map" role="application" aria-label="Incident map"></div>
+            <p class="map-fallback" id="mapFallback" hidden>The map could not load (no internet connection or the map library was blocked). Text entry still works.</p>
+          </div>
+          <div class="col">
+            <section class="panel loc-status" id="locStatus"></section>
+            <section class="panel">
+              <h2>GPS from the caller's device</h2>
+              <p class="hint">In this prototype your browser stands in for the caller's phone and asks for permission first.</p>
+              <button class="btn" id="btnGps">Request GPS location</button>
+              <p class="form-msg" id="gpsMsg" role="status"></p>
+            </section>
+            <section class="panel">
+              <h2>Photo with location</h2>
+              <p class="hint">Reads the hidden location tag a camera saves, or the location stamp a geotag camera app prints on the photo. The photo itself is not stored.</p>
+              <div class="row">
+                <input type="file" id="photoFile" accept="image/jpeg,image/png,image/heic,image/heif,image/webp,.heic,.heif">
+                <button class="btn" id="btnPhotoLoc">Read photo location</button>
+              </div>
+              <p class="form-msg" id="photoMsg" role="status"></p>
+              <div class="photo-result" id="photoResult" hidden>
+                <img id="photoPreview" alt="Photo sent by the caller">
+                <dl id="photoMeta"></dl>
+              </div>
+              <label class="hint" for="typedCoords" style="display:block;margin-top:1rem">Coordinates printed on the photo, or sent by the caller</label>
+              <div class="row" style="margin-top:.35rem">
+                <input type="text" id="typedCoords" placeholder="e.g. Lat 12.971599° Long 77.594566°">
+                <button class="btn" id="btnTypedCoords">Use coordinates</button>
+              </div>
+            </section>
+            <section class="panel">
+              <h2>Landmarks from the call</h2>
+              <div class="chips" id="landmarkChips"></div>
+              <div class="row">
+                <input type="search" id="lmQuery" placeholder="Search, e.g. Indian Oil petrol bunk Hosur Road">
+                <button class="btn" id="btnLmSearch">Search map</button>
+              </div>
+              <ul class="results" id="lmResults"></ul>
+            </section>
+            <section class="panel">
+              <h2>Manual location</h2>
+              <p class="hint">Click the map to place a pin, or type the approximate location.</p>
+              <div class="row">
+                <input type="text" id="manualLoc" placeholder="e.g. 2 km past the toll gate towards Hosur">
+                <button class="btn" id="btnManualLoc">Save location text</button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 5: OPERATOR DASHBOARD -->
+      <section class="screen" id="screen-dashboard" hidden>
+        <div class="screen-head with-actions">
+          <div>
+            <h1>Operator dashboard</h1>
+            <p>Confirm, correct, or mark unknown. Your entries always override the AI.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn" id="btnCloseIncident">Close incident</button>
+            <button class="btn btn-primary" id="btnReport">Generate final report</button>
+          </div>
+        </div>
+        <div class="legend">
+          <span class="tag tag-ai">AI suggestion</span>
+          <span class="tag tag-op">Operator-confirmed</span>
+          <span class="tag tag-unk">Unknown</span>
+        </div>
+        <div class="dash-grid">
+          <section class="panel">
+            <h2>Structured incident report</h2>
+            <div class="fields" id="fieldList"></div>
+          </section>
+          <div class="col">
+            <section class="panel">
+              <h2>Preliminary indicators</h2>
+              <p class="hint">Information flags from the caller's words. Not a diagnosis or a dispatch decision.</p>
+              <ul class="indicators" id="indicatorList"></ul>
+            </section>
+            <section class="panel" id="alertsPanel" hidden>
+              <h2>Needs your attention</h2>
+              <ul class="alerts" id="alertList"></ul>
+            </section>
+            <section class="panel">
+              <h2>Incident JSON</h2>
+              <pre class="json" id="jsonView"></pre>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="reportDialog" aria-labelledby="reportTitle">
+    <div class="dialog-head">
+      <h2 id="reportTitle">Final incident report</h2>
+      <div class="row">
+        <button class="btn" id="btnDownloadReport">Download JSON</button>
+        <button class="btn" id="btnPrintReport">Print</button>
+        <button class="btn" id="btnCloseDialog">Close</button>
+      </div>
+    </div>
+    <div id="reportBody"></div>
+  </dialog>
+
+  <dialog id="editDialog" aria-labelledby="editTitle">
+    <form method="dialog" id="editForm">
+      <h2 id="editTitle">Edit</h2>
+      <p class="hint" id="editHint"></p>
+      <textarea id="editValue" rows="3"></textarea>
+      <div class="row end">
+        <button class="btn" value="cancel" formnovalidate>Cancel</button>
+        <button class="btn btn-primary" value="save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
